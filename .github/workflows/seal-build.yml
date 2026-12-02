@@ -1,0 +1,47 @@
+name: Seal Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "Space-separated test names to run (mocha --grep); empty runs the full suite"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["20.7", "19.9", "18.18", "17.9", "16.20"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - name: Pin npm registry to release-time time machine
+        run: npm config set registry https://:2023-09-25T17%3A53%3A13.708000Z@time-machines-npm.sealsecurity.io/
+      - name: Install
+        run: npm ci
+      - name: Test
+        env:
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: |
+          if [ -n "$TEST_FILTER" ]; then
+            npx mocha --grep "${TEST_FILTER// /|}"
+          else
+            npm test
+          fi
+      - name: Pack
+        if: matrix.node-version == '20.7'
+        run: npm pack
+      - name: Upload tarball
+        if: matrix.node-version == '20.7'
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-tarball
+          path: ip-address-9.0.5.tgz
+          if-no-files-found: error
